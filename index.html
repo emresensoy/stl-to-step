@@ -119,6 +119,21 @@
           </select>
         </label>
       </div>
+
+      <div class="row" style="margin-top:16px">
+        <label class="opt" style="color:var(--text)">
+          <input type="checkbox" id="simpOn"> Üçgen sayısını azalt (sadeleştir)
+        </label>
+      </div>
+      <div id="simpRow" style="display:none;margin-top:10px">
+        <div class="row" style="gap:10px">
+          <span style="color:var(--muted);font-size:13px">Kaba</span>
+          <input type="range" id="simpLevel" min="8" max="300" value="70" style="flex:1;min-width:180px">
+          <span style="color:var(--muted);font-size:13px">Detaylı</span>
+        </div>
+        <div class="msg" id="simpInfo" style="min-height:0"></div>
+      </div>
+
       <div class="row" style="margin-top:16px">
         <button id="convert" disabled>STEP'e Dönüştür</button>
         <button id="download" class="secondary" disabled>İndir (.step)</button>
@@ -181,6 +196,46 @@ function parseAsciiSTL(buf){
     if (cur.length === 3){ tris.push(cur); cur = []; }
   }
   return tris;
+}
+
+/* ============================ MESH SIMPLIFY (vertex clustering) ============================ */
+function meshBBox(tris){
+  let mnx=Infinity,mny=Infinity,mnz=Infinity,mxx=-Infinity,mxy=-Infinity,mxz=-Infinity;
+  for(const t of tris)for(const v of t){
+    if(v[0]<mnx)mnx=v[0]; if(v[1]<mny)mny=v[1]; if(v[2]<mnz)mnz=v[2];
+    if(v[0]>mxx)mxx=v[0]; if(v[1]>mxy)mxy=v[1]; if(v[2]>mxz)mxz=v[2];
+  }
+  return {mnx,mny,mnz,dx:mxx-mnx,dy:mxy-mny,dz:mxz-mnz};
+}
+// Collapse vertices falling in the same grid cell to one (averaged) point.
+// gridN = number of cells along the longest axis. Lower = fewer triangles.
+function simplifyMesh(tris, gridN){
+  const bb=meshBBox(tris);
+  const maxDim=Math.max(bb.dx,bb.dy,bb.dz)||1;
+  const inv=gridN/maxDim;
+  const cells=new Map(); // key -> {sx,sy,sz,c,i}
+  function key(v){
+    const ix=Math.floor((v[0]-bb.mnx)*inv);
+    const iy=Math.floor((v[1]-bb.mny)*inv);
+    const iz=Math.floor((v[2]-bb.mnz)*inv);
+    return ix+','+iy+','+iz;
+  }
+  // pass 1: accumulate averaged representative per cell
+  for(const t of tris)for(const v of t){
+    const k=key(v); let c=cells.get(k);
+    if(!c){ c={sx:0,sy:0,sz:0,c:0,i:-1}; cells.set(k,c); }
+    c.sx+=v[0]; c.sy+=v[1]; c.sz+=v[2]; c.c++;
+  }
+  // finalize rep points
+  for(const c of cells.values()){ c.p=[c.sx/c.c,c.sy/c.c,c.sz/c.c]; }
+  // pass 2: rebuild triangles, drop ones that collapsed
+  const out=[];
+  for(const t of tris){
+    const a=cells.get(key(t[0])), b=cells.get(key(t[1])), d=cells.get(key(t[2]));
+    if(a===b||b===d||a===d) continue; // two corners merged -> degenerate
+    out.push([a.p,b.p,d.p]);
+  }
+  return out;
 }
 
 /* ============================ MATH ============================ */
@@ -364,7 +419,7 @@ function writeProduct(E, name){
 
 /* ============================ UI ============================ */
 const $=id=>document.getElementById(id);
-let TRIS=null, STEP=null, MESHNAME='part';
+let TRIS=null, SIMP=null, STEP=null, MESHNAME='part';
 
 const drop=$('drop'), fileInput=$('file');
 drop.addEventListener('click',()=>fileInput.click());
@@ -390,12 +445,14 @@ function loadFile(f){
       $('s-dim').textContent=fmtNum(bb.dx)+' × '+fmtNum(bb.dy)+' × '+fmtNum(bb.dz);
       $('s-vtx').textContent='—';
       $('convert').disabled=false;
+      SIMP=TRIS;
       if(TRIS.length>150000){
-        setMsg('Yüklendi. ⚠ '+TRIS.length.toLocaleString('tr')+' üçgen çok yoğun — STEP dosyası çok büyük (yüzlerce MB) ve yavaş olabilir. Yine de dönüştürebilirsiniz.','err');
+        setMsg('Yüklendi. ⚠ '+TRIS.length.toLocaleString('tr')+' üçgen çok yoğun — STEP dosyası büyük olabilir. "Üçgen sayısını azalt" seçeneğiyle küçültebilirsiniz.','err');
       } else {
         setMsg('Yüklendi. Şimdi "STEP\'e Dönüştür"e basın.','ok');
       }
       initPreview(TRIS,bb);
+      recomputeSimp();
     }catch(e){ setMsg('Hata: '+e.message,'err'); }
   };
   rd.onerror=()=>setMsg('Dosya okunamadı.','err');
@@ -413,14 +470,14 @@ function bbox(tris){
 }
 
 $('convert').addEventListener('click',()=>{
-  if(!TRIS) return;
+  if(!SIMP) return;
   const btn=$('convert'); btn.disabled=true;
   setMsg('Dönüştürülüyor…');
   $('bar').style.display='block'; $('bar').firstElementChild.style.width='30%';
   setTimeout(()=>{
     try{
       const t0=performance.now();
-      const res=convertToSTEP(TRIS,{
+      const res=convertToSTEP(SIMP,{
         unit:$('unit').value, solidType:$('solidType').value, name:MESHNAME
       });
       STEP=res.text;
@@ -448,8 +505,40 @@ $('download').addEventListener('click',()=>{
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 });
 
+/* ============================ SIMPLIFY WIRING ============================ */
+let simpTimer=null;
+function recomputeSimp(){
+  if(!TRIS) return;
+  STEP=null; $('download').disabled=true; // önceki dönüşümü geçersiz kıl
+  if(!$('simpOn').checked){
+    SIMP=TRIS; $('simpInfo').textContent=''; setPreviewMesh(TRIS); return;
+  }
+  const gridN=+$('simpLevel').value;
+  SIMP=simplifyMesh(TRIS,gridN);
+  const pct=Math.round(SIMP.length/TRIS.length*100);
+  $('simpInfo').textContent='≈ '+SIMP.length.toLocaleString('tr')+' üçgen — orijinalin %'+pct+
+    "'i (orijinal "+TRIS.length.toLocaleString('tr')+')';
+  $('simpInfo').className='msg ok';
+  setPreviewMesh(SIMP);
+}
+$('simpOn').addEventListener('change',()=>{
+  $('simpRow').style.display=$('simpOn').checked?'block':'none';
+  recomputeSimp();
+});
+$('simpLevel').addEventListener('input',()=>{
+  clearTimeout(simpTimer); simpTimer=setTimeout(recomputeSimp,180);
+});
+
 /* ============================ PREVIEW (canvas 2D) ============================ */
 let PV=null;
+function setPreviewMesh(tris){
+  const bb=bbox(tris);
+  if(!PV){ initPreview(tris,bb); return; }
+  PV.tris=tris; PV.bb=bb;
+  PV.scale=1/(Math.max(bb.dx,bb.dy,bb.dz)||1);
+  PV.draw=tris.length>60000?tris.filter((_,i)=>i%Math.ceil(tris.length/60000)===0):tris;
+  drawPreview();
+}
 function initPreview(tris,bb){
   const cv=$('cv'), ctx=cv.getContext('2d');
   const scale=1/(Math.max(bb.dx,bb.dy,bb.dz)||1);
