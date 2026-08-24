@@ -1,20 +1,49 @@
 <!doctype html>
-<html lang="tr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>STL → STEP Dönüştürücü</title>
+<title>STL → STEP Converter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <style>
   :root{
-    --bg:#0f1220; --panel:#171a2e; --panel2:#1e2340; --border:#2b3157;
-    --text:#e8ebff; --muted:#9aa2c8; --accent:#5b8cff; --accent2:#38d39f;
-    --danger:#ff6b6b; --shadow:0 10px 30px rgba(0,0,0,.35);
+    --bg:#eceef1; --panel:#ffffff; --panel-2:#f6f7f9;
+    --ink:#161b24; --muted:#5a6474; --faint:#8b94a3;
+    --line:#dbdfe6; --line-strong:#c4cad4;
+    --accent:#0d7c86; --accent-ink:#0a5b63; --accent-soft:rgba(13,124,134,.10);
+    --amber:#c2610b; --stage:#e3e7ec;
+    --good:#1f8a4c; --danger:#c23b3b;
+    --shadow:0 1px 2px rgba(20,27,36,.06),0 8px 24px rgba(20,27,36,.06);
+    /* aliases so existing rules keep working; var() is late-bound so these track theme */
+    --panel2:var(--panel-2); --border:var(--line); --text:var(--ink); --accent2:var(--good);
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#12151b; --panel:#1a1f28; --panel-2:#20262f;
+      --ink:#e8ebf0; --muted:#9aa4b3; --faint:#6b7482;
+      --line:#2b323d; --line-strong:#3a424f;
+      --accent:#2bb6c4; --accent-ink:#7fd8e1; --accent-soft:rgba(43,182,196,.12);
+      --amber:#e08a3c; --stage:#0d1015;
+      --good:#41c07a; --danger:#d1495b;
+      --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#12151b; --panel:#1a1f28; --panel-2:#20262f;
+    --ink:#e8ebf0; --muted:#9aa4b3; --faint:#6b7482;
+    --line:#2b323d; --line-strong:#3a424f;
+    --accent:#2bb6c4; --accent-ink:#7fd8e1; --accent-soft:rgba(43,182,196,.12);
+    --amber:#e08a3c; --stage:#0d1015;
+    --good:#41c07a; --danger:#d1495b;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.35);
   }
   *{box-sizing:border-box}
   body{
-    margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
-    background:radial-gradient(1200px 700px at 70% -10%,#1b2144 0%,var(--bg) 55%);
-    color:var(--text);min-height:100vh;
+    margin:0;font-family:"IBM Plex Sans",system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    background:var(--bg);color:var(--ink);min-height:100vh;
+    -webkit-font-smoothing:antialiased;line-height:1.5;
   }
   header{padding:28px 20px 8px;text-align:center}
   header h1{margin:0;font-size:26px;letter-spacing:.3px}
@@ -29,12 +58,12 @@
     border:2px dashed var(--border);border-radius:14px;padding:34px 18px;text-align:center;
     cursor:pointer;transition:.15s;background:var(--panel2)
   }
-  #drop.drag{border-color:var(--accent);background:#20264c}
+  #drop.drag{border-color:var(--accent);background:var(--accent-soft)}
   #drop .big{font-size:46px;line-height:1}
   #drop .t{margin-top:10px;font-weight:600}
   #drop .s{color:var(--muted);font-size:13px;margin-top:4px}
   input[type=file]{display:none}
-  canvas{width:100%;height:320px;background:#0b0e1c;border-radius:12px;display:block;cursor:grab}
+  canvas{width:100%;height:320px;background:var(--stage);border-radius:12px;display:block;cursor:grab}
   canvas:active{cursor:grabbing}
   .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
   .row + .row{margin-top:12px}
@@ -42,10 +71,11 @@
   select,button{font:inherit}
   select{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:8px 10px}
   button{
-    border:0;border-radius:10px;padding:11px 16px;font-weight:600;cursor:pointer;color:#fff;
-    background:linear-gradient(180deg,#6a97ff,#4a79f5);box-shadow:0 6px 16px rgba(74,121,245,.35)
+    border:1px solid var(--accent);border-radius:10px;padding:11px 16px;font-weight:600;cursor:pointer;
+    color:#fff;background:var(--accent);box-shadow:var(--shadow)
   }
-  button.secondary{background:#262c50;box-shadow:none}
+  button:hover:not(:disabled){filter:brightness(1.06)}
+  button.secondary{background:var(--panel-2);color:var(--ink);border-color:var(--line);box-shadow:none}
   button:disabled{opacity:.5;cursor:not-allowed}
   .stat{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .stat .b{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
@@ -60,31 +90,49 @@
   .bar{height:8px;background:var(--panel2);border-radius:6px;overflow:hidden;margin-top:12px;display:none}
   .bar > i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .1s}
   footer{text-align:center;color:var(--muted);font-size:12px;padding:8px 20px 30px}
+  /* Turkish flag, top-right corner */
+  .flag{position:fixed;top:16px;right:18px;z-index:100;display:inline-flex;border-radius:4px;
+    overflow:hidden;line-height:0;border:1px solid var(--line);box-shadow:var(--shadow);
+    transition:transform .12s ease, box-shadow .12s ease}
+  .flag:hover{transform:translateY(-1px) scale(1.05);box-shadow:0 4px 12px rgba(227,10,23,.30)}
+  .flag:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .flag svg{display:block;width:42px;height:28px}
+  @media(max-width:520px){.flag{top:10px;right:10px}.flag svg{width:34px;height:23px}}
 </style>
 </head>
 <body>
+<a class="flag" href="https://goturkiye.com/tr" target="_blank" rel="noopener noreferrer" title="Türkiye — goturkiye.com" aria-label="Türkiye — open goturkiye.com in a new tab">
+  <svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg" role="img" aria-hidden="true">
+    <rect width="30" height="20" fill="#E30A17"/>
+    <circle cx="11" cy="10" r="5" fill="#fff"/>
+    <circle cx="12.6" cy="10" r="4" fill="#E30A17"/>
+    <path transform="translate(17.7,10) scale(2.2)" fill="#fff"
+      d="M0,-1 L0.2245,-0.309 L0.9511,-0.309 L0.3633,0.118 L0.5878,0.809 L0,0.382 L-0.5878,0.809 L-0.3633,0.118 L-0.9511,-0.309 L-0.2245,-0.309 Z"/>
+  </svg>
+</a>
+
 <header>
-  <h1>STL → STEP Dönüştürücü</h1>
-  <p>STL dosyanızı STEP (.step / ISO&nbsp;10303) formatına çevirin — her şey tarayıcıda çalışır, dosyanız hiçbir sunucuya gönderilmez.</p>
+  <h1>STL → STEP Converter</h1>
+  <p>Convert your STL file to STEP (.step / ISO&nbsp;10303) format — everything runs in your browser, your file is never uploaded to any server.</p>
 </header>
 
 <div class="wrap">
   <div class="grid">
     <div class="card">
-      <div class="hd">1 · Dosya Yükle</div>
+      <div class="hd">1 · Upload File</div>
       <div class="bd">
         <div id="drop">
           <div class="big">📐</div>
-          <div class="t">STL dosyasını buraya sürükleyin</div>
-          <div class="s">veya tıklayıp seçin · ASCII &amp; binary desteklenir</div>
+          <div class="t">Drag your STL file here</div>
+          <div class="s">or click to browse · ASCII &amp; binary supported</div>
         </div>
         <input id="file" type="file" accept=".stl">
 
         <div class="stat" style="margin-top:16px">
-          <div class="b"><div class="k">Dosya</div><div class="v" id="s-name">—</div></div>
-          <div class="b"><div class="k">Üçgen sayısı</div><div class="v" id="s-tri">—</div></div>
-          <div class="b"><div class="k">Benzersiz köşe</div><div class="v" id="s-vtx">—</div></div>
-          <div class="b"><div class="k">Boyut (birim)</div><div class="v" id="s-dim">—</div></div>
+          <div class="b"><div class="k">File</div><div class="v" id="s-name">—</div></div>
+          <div class="b"><div class="k">Triangles</div><div class="v" id="s-tri">—</div></div>
+          <div class="b"><div class="k">Unique vertices</div><div class="v" id="s-vtx">—</div></div>
+          <div class="b"><div class="k">Size (units)</div><div class="v" id="s-dim">—</div></div>
         </div>
 
         <div class="bar" id="bar"><i></i></div>
@@ -93,7 +141,7 @@
     </div>
 
     <div class="card">
-      <div class="hd">Önizleme (sürükleyerek döndürün)</div>
+      <div class="hd">Preview (drag to rotate)</div>
       <div class="bd">
         <canvas id="cv" width="800" height="640"></canvas>
       </div>
@@ -101,56 +149,56 @@
   </div>
 
   <div class="card" style="margin-top:18px">
-    <div class="hd">2 · Dönüştür ve İndir</div>
+    <div class="hd">2 · Convert &amp; Download</div>
     <div class="bd">
       <div class="row">
-        <label class="opt">Katı tipi:
+        <label class="opt">Solid type:
           <select id="solidType">
-            <option value="solid">Manifold katı (solid) — CAD için önerilir</option>
-            <option value="shell">Açık kabuk (open shell) — su geçirmez olmayan mesh için</option>
+            <option value="solid">Manifold solid — recommended for CAD</option>
+            <option value="shell">Open shell — for non-watertight meshes</option>
           </select>
         </label>
-        <label class="opt">Birim:
+        <label class="opt">Unit:
           <select id="unit">
-            <option value="MILLI">Milimetre (mm)</option>
+            <option value="MILLI">Millimetre (mm)</option>
             <option value="">Metre (m)</option>
-            <option value="CENTI">Santimetre (cm)</option>
-            <option value="INCH">İnç (inch)</option>
+            <option value="CENTI">Centimetre (cm)</option>
+            <option value="INCH">Inch (in)</option>
           </select>
         </label>
       </div>
 
       <div class="row" style="margin-top:16px">
         <label class="opt" style="color:var(--text)">
-          <input type="checkbox" id="simpOn"> Üçgen sayısını azalt (sadeleştir)
+          <input type="checkbox" id="simpOn"> Reduce triangle count (simplify)
         </label>
       </div>
       <div id="simpRow" style="display:none;margin-top:10px">
         <div class="row" style="gap:10px">
-          <span style="color:var(--muted);font-size:13px">Kaba</span>
+          <span style="color:var(--muted);font-size:13px">Coarse</span>
           <input type="range" id="simpLevel" min="8" max="300" value="70" style="flex:1;min-width:180px">
-          <span style="color:var(--muted);font-size:13px">Detaylı</span>
+          <span style="color:var(--muted);font-size:13px">Detailed</span>
         </div>
         <div class="msg" id="simpInfo" style="min-height:0"></div>
       </div>
 
       <div class="row" style="margin-top:16px">
-        <button id="convert" disabled>STEP'e Dönüştür</button>
-        <button id="download" class="secondary" disabled>İndir (.step)</button>
+        <button id="convert" disabled>Convert to STEP</button>
+        <button id="download" class="secondary" disabled>Download (.step)</button>
       </div>
 
       <div class="note">
-        <b>Nasıl çalışır?</b> STL sadece üçgen ağından (mesh) oluşur; STEP ise katı/yüzey (B-rep) modeli ister.
-        Bu araç her üçgeni bir düzlem yüzeye çevirip komşu üçgenleri ortak köşe ve kenarlar üzerinden dikerek
-        geçerli bir <b>faset (tessellated) B-rep</b> STEP dosyası üretir. Sonuç FreeCAD, Fusion 360, SolidWorks gibi
-        programlarda açılır. <b>Not:</b> Bu bir yeniden-modelleme (reverse engineering) değildir — düzlem/silindir gibi
-        temiz yüzeyler yerine üçgen fasetler elde edersiniz.
+        <b>How it works?</b> STL is only a triangle mesh; STEP expects a solid/surface (B-rep) model.
+        This tool turns each triangle into a planar face and stitches neighbouring triangles along shared
+        vertices and edges to produce a valid <b>faceted (tessellated) B-rep</b> STEP file. The result opens in
+        FreeCAD, Fusion 360, SolidWorks and similar programs. <b>Note:</b> this is not reverse engineering — you get
+        triangular facets instead of clean analytic surfaces such as planes or cylinders.
       </div>
     </div>
   </div>
 </div>
 
-<footer>Tamamen istemci taraflı · <span id="ver"></span></footer>
+<footer>Fully client-side · <span id="ver"></span></footer>
 
 <script>
 "use strict";
@@ -298,7 +346,6 @@ function convertToSTEP(tris, opts){
   // ---- ID allocation ----
   let id=100; const L=[]; // lines
   const nid=()=>++id;
-  const push=(s)=>{L.push('#'+id+'='+s+';');};
   // helper: allocate id then push with that id
   function E(s){ const i=nid(); L.push('#'+i+'='+s+';'); return i; }
 
@@ -419,6 +466,7 @@ function writeProduct(E, name){
 
 /* ============================ UI ============================ */
 const $=id=>document.getElementById(id);
+const NF=new Intl.NumberFormat('en-US');
 let TRIS=null, SIMP=null, STEP=null, MESHNAME='part';
 
 const drop=$('drop'), fileInput=$('file');
@@ -433,29 +481,29 @@ function setMsg(t,cls){const m=$('msg');m.textContent=t;m.className='msg '+(cls|
 function loadFile(f){
   MESHNAME=f.name.replace(/\.stl$/i,'').replace(/[^\w\-]/g,'_')||'part';
   $('s-name').textContent=f.name;
-  setMsg('Okunuyor…');
+  setMsg('Reading…');
   STEP=null; $('download').disabled=true;
   const rd=new FileReader();
   rd.onload=()=>{
     try{
       TRIS=parseSTL(rd.result);
-      if(!TRIS.length){ setMsg('Üçgen bulunamadı — dosya geçerli bir STL mi?','err'); return; }
+      if(!TRIS.length){ setMsg('No triangles found — is this a valid STL file?','err'); return; }
       const bb=bbox(TRIS);
-      $('s-tri').textContent=TRIS.length.toLocaleString('tr');
+      $('s-tri').textContent=NF.format(TRIS.length);
       $('s-dim').textContent=fmtNum(bb.dx)+' × '+fmtNum(bb.dy)+' × '+fmtNum(bb.dz);
       $('s-vtx').textContent='—';
       $('convert').disabled=false;
       SIMP=TRIS;
       if(TRIS.length>150000){
-        setMsg('Yüklendi. ⚠ '+TRIS.length.toLocaleString('tr')+' üçgen çok yoğun — STEP dosyası büyük olabilir. "Üçgen sayısını azalt" seçeneğiyle küçültebilirsiniz.','err');
+        setMsg('Loaded. ⚠ '+NF.format(TRIS.length)+' triangles is very dense — the STEP file may be large. Use "Reduce triangle count" to shrink it.','err');
       } else {
-        setMsg('Yüklendi. Şimdi "STEP\'e Dönüştür"e basın.','ok');
+        setMsg('Loaded. Now click "Convert to STEP".','ok');
       }
       initPreview(TRIS,bb);
       recomputeSimp();
-    }catch(e){ setMsg('Hata: '+e.message,'err'); }
+    }catch(e){ setMsg('Error: '+e.message,'err'); }
   };
-  rd.onerror=()=>setMsg('Dosya okunamadı.','err');
+  rd.onerror=()=>setMsg('Could not read the file.','err');
   rd.readAsArrayBuffer(f);
 }
 function fmtNum(x){return (Math.round(x*1000)/1000).toString();}
@@ -472,7 +520,7 @@ function bbox(tris){
 $('convert').addEventListener('click',()=>{
   if(!SIMP) return;
   const btn=$('convert'); btn.disabled=true;
-  setMsg('Dönüştürülüyor…');
+  setMsg('Converting…');
   $('bar').style.display='block'; $('bar').firstElementChild.style.width='30%';
   setTimeout(()=>{
     try{
@@ -482,15 +530,15 @@ $('convert').addEventListener('click',()=>{
       });
       STEP=res.text;
       $('bar').firstElementChild.style.width='100%';
-      $('s-vtx').textContent=res.vertexCount.toLocaleString('tr');
+      $('s-vtx').textContent=NF.format(res.vertexCount);
       const kb=(STEP.length/1024);
       const size=kb>1024?(kb/1024).toFixed(1)+' MB':kb.toFixed(0)+' KB';
-      setMsg('Bitti ('+((performance.now()-t0)/1000).toFixed(2)+' sn) · '+
-             res.faceCount.toLocaleString('tr')+' yüzey, '+res.edgeCount.toLocaleString('tr')+
-             ' kenar · '+size,'ok');
+      setMsg('Done ('+((performance.now()-t0)/1000).toFixed(2)+' s) · '+
+             NF.format(res.faceCount)+' faces, '+NF.format(res.edgeCount)+
+             ' edges · '+size,'ok');
       $('download').disabled=false;
       setTimeout(()=>{$('bar').style.display='none';$('bar').firstElementChild.style.width='0';},600);
-    }catch(e){ setMsg('Dönüştürme hatası: '+e.message,'err'); $('bar').style.display='none'; }
+    }catch(e){ setMsg('Conversion error: '+e.message,'err'); $('bar').style.display='none'; }
     finally{ btn.disabled=false; }
   },40);
 });
@@ -509,15 +557,15 @@ $('download').addEventListener('click',()=>{
 let simpTimer=null;
 function recomputeSimp(){
   if(!TRIS) return;
-  STEP=null; $('download').disabled=true; // önceki dönüşümü geçersiz kıl
+  STEP=null; $('download').disabled=true; // invalidate previous conversion
   if(!$('simpOn').checked){
     SIMP=TRIS; $('simpInfo').textContent=''; setPreviewMesh(TRIS); return;
   }
   const gridN=+$('simpLevel').value;
   SIMP=simplifyMesh(TRIS,gridN);
   const pct=Math.round(SIMP.length/TRIS.length*100);
-  $('simpInfo').textContent='≈ '+SIMP.length.toLocaleString('tr')+' üçgen — orijinalin %'+pct+
-    "'i (orijinal "+TRIS.length.toLocaleString('tr')+')';
+  $('simpInfo').textContent='≈ '+NF.format(SIMP.length)+' triangles — '+pct+
+    '% of original ('+NF.format(TRIS.length)+' original)';
   $('simpInfo').className='msg ok';
   setPreviewMesh(SIMP);
 }
@@ -548,14 +596,14 @@ function initPreview(tris,bb){
   drawPreview();
 }
 function rot(p,rx,ry){
-  let [x,y,z]=p;
+  let x=p[0],y=p[1],z=p[2];
   let y1=y*Math.cos(rx)-z*Math.sin(rx), z1=y*Math.sin(rx)+z*Math.cos(rx);
   let x2=x*Math.cos(ry)+z1*Math.sin(ry), z2=-x*Math.sin(ry)+z1*Math.cos(ry);
   return [x2,y1,z2];
 }
 function drawPreview(){
   if(!PV) return;
-  const {ctx,cv,bb,scale,draw}=PV;
+  const ctx=PV.ctx,cv=PV.cv,bb=PV.bb,scale=PV.scale,draw=PV.draw;
   const W=cv.width,H=cv.height;
   ctx.clearRect(0,0,W,H);
   const S=Math.min(W,H)*0.42;
@@ -570,17 +618,22 @@ function drawPreview(){
     polys.push({p,depth,sh});
   }
   polys.sort((a,b)=>a.depth-b.depth);
+  const dt=document.documentElement.getAttribute('data-theme');
+  const isDark = dt==='dark' || (dt!=='light' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const stroke = isDark ? 'rgba(255,255,255,.10)' : 'rgba(20,27,36,.18)';
   for(const q of polys){
-    const c=Math.round(60+q.sh*150);
+    let r,g,b;
+    if(isDark){ const c=Math.round(90+q.sh*150); r=Math.round(c*0.62); g=Math.round(c*0.86); b=Math.round(c*0.92); }
+    else      { const c=Math.round(46+q.sh*90);  r=Math.round(c*0.62); g=Math.round(c*0.86); b=Math.round(c*0.92); }
     ctx.beginPath();
     for(let i=0;i<3;i++){
       const X=W/2+q.p[i][0]*S, Y=H/2-q.p[i][1]*S;
       i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);
     }
     ctx.closePath();
-    ctx.fillStyle='rgb('+Math.round(c*0.55)+','+Math.round(c*0.7)+','+c+')';
+    ctx.fillStyle='rgb('+r+','+g+','+b+')';
     ctx.fill();
-    ctx.strokeStyle='rgba(20,25,50,.35)'; ctx.lineWidth=0.4; ctx.stroke();
+    ctx.strokeStyle=stroke; ctx.lineWidth=0.4; ctx.stroke();
   }
 }
 (function(){
@@ -593,7 +646,8 @@ function drawPreview(){
     px=e.clientX;py=e.clientY; drawPreview();
   });
 })();
-$('ver').textContent='v1.0';
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{ if(PV) drawPreview(); });
+$('ver').textContent='v1.1';
 </script>
 </body>
 </html>
