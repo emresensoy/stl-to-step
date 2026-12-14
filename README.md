@@ -1,5 +1,7 @@
 # STL → STEP Converter
 
+[![CI](https://github.com/emresensoy/stl-to-step/actions/workflows/ci.yml/badge.svg)](https://github.com/emresensoy/stl-to-step/actions/workflows/ci.yml)
+
 A fully client-side STL → STEP converter that runs entirely in your browser. **Your file is never uploaded to any server** — parsing and conversion happen locally in JavaScript.
 
 **Live demo:** https://emresensoy.github.io/stl-to-step/
